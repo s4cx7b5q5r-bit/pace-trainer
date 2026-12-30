@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Pace and interval trainer</title>
 <meta name="claude:search" content="A running pace calculator and interval timer. Enter one race distance and time to see a fitness score, equivalent times from 1500m to the marathon, training paces and a kilometre or mile split plan for a goal race. Run warm-up, hard, easy and cool-down intervals on a big full-screen countdown, save routines and see weekly history. Styled as a white race bib pinned to a brick-red running track. Similar to a VDOT calculator, race predictor or pace band maker.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -12,8 +12,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#b93a24">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap">
 <style>
+@font-face{font-family:'Barlow';font-weight:400;font-display:swap;src:url(barlow400.woff2)}
+@font-face{font-family:'Barlow';font-weight:500;font-display:swap;src:url(barlow500.woff2)}
+@font-face{font-family:'Barlow';font-weight:600;font-display:swap;src:url(barlow600.woff2)}
+@font-face{font-family:'Barlow Condensed';font-weight:700;font-display:swap;src:url(condensed700.woff2)}
+@font-face{font-family:'Barlow Condensed';font-weight:800;font-display:swap;src:url(condensed800.woff2)}
 :root{color-scheme:light dark;--track:light-dark(#b93a24,#6d1f14);--lane:light-dark(#ffffff59,#ffffff30);--bg:light-dark(#fff,#1b1110);--ink:light-dark(#24100c,#fbeeea);--soft:light-dark(#6e4f48,#c9aaa3);--line:light-dark(#ead9d4,#46302c);--field:light-dark(#f8efec,#2c1d1a);--bib:light-dark(#fff,#f6ece8);--sun:#ffd23f}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -31,6 +35,14 @@ fieldset{border:0;padding:0;margin:0}
 </style>
 </head>
 <body>
+<p hidden role="alert" id="storage">Storage is unavailable or full. Changes may be lost if you reload.</p>
+<script>
+function storageWarning(){
+ document.getElementById('storage').hidden=false;
+ const where=document.getElementById('where');
+ if(where)where.textContent='Changes may only last until you close the app.';
+}
+</script>
 <div id="v0">
 <style>
 header{background:var(--track);position:relative;overflow:hidden;padding-block:22px 34px}
@@ -100,7 +112,7 @@ tr.me td:first-child{padding-left:8px}
 .tr p{margin:0;color:var(--soft);font-size:15px}.tr .num{font-size:27px;text-align:right}.tr .num span{font:500 15px Barlow,sans-serif;color:var(--soft)}
 .tr p.r{text-align:right}
 </style>
-<section id="p1" role="tabpanel" aria-labelledby="t1"><h2>Training paces</h2><p class="n">Five gears, set by your current fitness and not your dream one.</p><div id="tr"></div>
+<section id="p1" role="tabpanel" aria-labelledby="t1"><h2>Training paces</h2><p class="n">Paces are estimates. Near either end of the VDOT range (12 to 88), use effort as your guide. Shorten hard reps if they would take more than five minutes.</p><div id="tr"></div>
 <h3 style="margin-top:32px">Rep times</h3><p class="n">How long each rep should take. Fast reps are your estimated 800m race pace.</p>
 <table><thead><tr><th>Rep</th><th>Threshold</th><th>Interval</th><th>Repetition</th><th>Fast</th></tr></thead><tbody id="reps"></tbody></table></section>
 
@@ -133,7 +145,12 @@ const vel=o=>(-.182258+Math.sqrt(.182258*.182258+4*.000104*(4.6+o)))/(2*.000104)
 const predict=(d,V)=>{let a=d/500*60,b=d/40*60;for(let i=0;i<60;i++){const m=(a+b)/2;score(d,m)>V?a=m:b=m}return a};
 const f=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
 const paces=V=>{const p=k=>60/vel(V*k),i=p(.973);return{e1:p(.7),e2:p(.62),m:predict(42195,V)/42195,t:p(.88),i,r:i-6/400,f:predict(800,V)/800}};
-const n=i=>Math.max(0,parseFloat(String($(i).value).replace(',','.'))||0);
+const n=i=>{
+ const v=$(i).value.trim().replace(',','.');
+ if(!v)return 0;
+ if(!(i==='od'?/^(?:\d+\.?\d*|\.\d+)$/:/^\d+$/).test(v))return NaN;
+ return i.endsWith('s')&&+v>59?NaN:+v;
+};
 const hms=(a,b,c)=>n(a)*3600+n(b)*60+n(c);
 const put=(s,a,b,c)=>{s=Math.round(s);if(a){$(a).value=Math.floor(s/3600)||'';s%=3600}$(b).value=Math.floor(s/60);$(c).value=String(s%60).padStart(2,'0')};
 const IDS=['dist','od','ou','th','tm','ts','pm','ps','pu','gd','gh','gm','gs','gk','gu'];
@@ -142,15 +159,17 @@ const dist=()=>$('dist').value==='x'?n('od')*+$('ou').value:+$('dist').value;
 const opts=D.map(([a,b])=>`<option value="${b}">${a}</option>`).join('');
 $('dist').innerHTML=opts+'<option value="x">Other…</option>';$('gd').innerHTML=opts;
 
-function save(){const s={own,goal,tab,v:Object.fromEntries(IDS.map(i=>[i,$(i).value]))};try{localStorage.setItem('race-pace',JSON.stringify(s))}catch(e){}return s}
+function save(){const s={own,goal,tab,v:Object.fromEntries(IDS.map(i=>[i,$(i).value]))};try{localStorage.setItem('race-pace',JSON.stringify(s))}catch(e){storageWarning()}return s}
 function show(k){tab=k;for(let i=0;i<3;i++){$('t'+i).setAttribute('aria-selected',i===k);$('t'+i).tabIndex=i===k?0:-1;$('p'+i).hidden=i!==k}}
 function calc(){
  $('other').hidden=$('dist').value!=='x';$('eg').hidden=own;
  const d=dist(),s=hms('th','tm','ts');let m='';
  V=d&&s?score(d,s):0;
- if(!d)m='Enter your distance.';else if(d<800)m='The formula needs at least 800 metres.';else if(!s)m='Enter a finish time or a pace.';
- else if(V>88)m='That is quicker than the world’s best. Check the hours, mins and secs boxes.';
- else if(!(V>=12))m='That is too slow for the formula to work with. Check the distance and time.';
+ if(!Number.isFinite(d))m='Enter a positive distance, for example 5.5.';
+ else if(!Number.isFinite(s)||!Number.isFinite(n('pm')+n('ps')))m='Use whole numbers for time and pace, with seconds from 0 to 59.';
+ else if(!d)m='Enter your distance.';else if(d<800)m='The formula needs at least 800 metres.';else if(!s)m='Enter a finish time or a pace.';
+ else if(V>88)m='Above the calculator range (VDOT 88). Check your distance and time.';
+ else if(!(V>=12))m='Below the calculator range (VDOT 12). Check your distance and time.';
  $('msg').hidden=!m;$('msg').textContent=m;$('score').hidden=$('res').hidden=!!m;
  if(!m)draw(d,s);save();
 }
@@ -165,9 +184,9 @@ function draw(d,s){
 }
 function plan(){
  const d=+$('gd').value,best=predict(d,V);if(!goal)put(best,'gh','gm','gs');
- const T=hms('gh','gm','gs'),name=D.find(x=>x[1]===d)[0],u=+$('gu').value,k=+$('gk').value,lab=u===1000?'km':'mile',ok=T>0&&score(d,T)<=88&&T<=d/40*60;
+ const T=hms('gh','gm','gs'),name=D.find(x=>x[1]===d)[0],u=+$('gu').value,k=+$('gk').value,lab=u===1000?'km':'mile',ok=T>0&&T>=Math.round(predict(d,88))&&T<=d/40*60;
  $('sp').innerHTML='';$('copy').disabled=!ok;text='';
- if(!ok){$('verdict').textContent='Enter a realistic goal time to see your splits.';return}
+ if(!ok){$('verdict').textContent=!Number.isFinite(T)?'Use whole numbers and 0 to 59 seconds.':'Enter a realistic goal time to see your splits.';return}
  const g=score(d,T),gap=T-best,q=f(T/d*1000)+' /km, '+f(T/d*MI)+' /mile. ';
  $('verdict').textContent=q+(Math.abs(gap)<1.5?'That matches your current fitness.':gap<0?`That is ${f(-gap)} quicker than predicted and needs a VDOT of ${g.toFixed(1)}. You are at ${V.toFixed(1)}.`:`That is ${f(gap)} inside your fitness, so you have room to spare.`);
  const at=x=>T*(x+k*(x-x*x)),rows=[];let last=0;
@@ -175,9 +194,9 @@ function plan(){
  $('sp').innerHTML=rows.map(([a,b,c])=>`<tr${a==='Finish'?' class="me"':''}><td>${a}</td><td>${f(b)}</td><td class="b">${f(c)}</td></tr>`).join('');
  text=name+' in '+f(T)+'\n'+rows.map(r=>r[0]+'  '+f(r[2])).join('\n');
 }
-const toPace=()=>{const d=dist(),s=hms('th','tm','ts');if(d&&s)put(s/d*+$('pu').value,0,'pm','ps')};
+const toPace=()=>{const d=dist(),s=hms('th','tm','ts');if(d&&s&&Number.isFinite(s/d))put(s/d*+$('pu').value,0,'pm','ps');else $('pm').value=$('ps').value=''};
 for(const i of ['th','tm','ts','dist','od','ou'])$(i).addEventListener('input',()=>{own=true;toPace();calc()});
-for(const i of ['pm','ps'])$(i).addEventListener('input',()=>{own=true;const d=dist(),s=n('pm')*60+n('ps');if(d&&s)put(s/+$('pu').value*d,'th','tm','ts');calc()});
+for(const i of ['pm','ps'])$(i).addEventListener('input',()=>{own=true;const d=dist(),s=n('pm')*60+n('ps');if(d&&s&&Number.isFinite(s*d))put(s/+$('pu').value*d,'th','tm','ts');else $('th').value=$('tm').value=$('ts').value='';calc()});
 $('pu').addEventListener('input',()=>{toPace();calc()});
 $('gd').addEventListener('input',()=>{goal=false;calc()});
 for(const i of ['gh','gm','gs'])$(i).addEventListener('input',()=>{goal=true;calc()});
@@ -222,13 +241,14 @@ nav [aria-current=page]{color:var(--ink);box-shadow:inset 0 4px var(--track)}
 <div class="top"><div class="wrap"><h1>Interval timer</h1></div></div>
 <div class="wrap">
 <h2>My routines</h2><p class="n" id="where"></p>
+<p class="n">The timer keeps counting while your screen is locked or you switch apps. Cues may stop. Pause if you stop training. Sessions of at least a minute are logged on the day you started.</p>
 <div id="rts"></div><button id="new" class="go">New routine</button>
-<div id="runs"><h2 class="gap">Run sessions at your pace</h2><p class="n">Built from the race result on the Paces screen, so they get quicker as you do. Each has a 10 minute warm-up and cool-down.</p><div id="rs"></div></div>
+<div id="runs"><h2 class="gap">Run sessions at your pace</h2><p class="n">Built from the race result on the Paces screen, so they get quicker as you do. Each has a 10 minute warm-up and cool-down. Hard intervals shorten to stay within five minutes.</p><div id="rs"></div></div>
 <h2 class="gap" style="margin-bottom:12px">Sound</h2>
 <label class="sw" for="s-beep"><span>Beeps<small>A 3, 2, 1 countdown and a long beep at each change</small></span><input type="checkbox" id="s-beep"></label>
 <label class="sw" for="s-voice"><span>Spoken cues<small>Says what’s next, using your device’s British voice</small></span><input type="checkbox" id="s-voice"></label>
-<label class="sw" for="s-loud"><span>Beep even on silent<small>This may pause your music. Leave it off to beep over the top of it.</small></span><input type="checkbox" id="s-loud"></label>
-<button id="test" style="margin:12px 0 20px">Test sound</button>
+<label class="sw" for="s-loud"><span>Beep even on silent<small>Requests playback through Silent mode. This may pause music. Leave off to mix with music where supported.</small></span><input type="checkbox" id="s-loud"></label>
+<p id="soundNote" role="status" class="n"></p><button id="test" style="margin:12px 0 20px">Test sound</button>
 </div></div>
 
 <style>
@@ -245,7 +265,7 @@ nav [aria-current=page]{color:var(--ink);box-shadow:inset 0 4px var(--track)}
 <div class="wrap"><div class="wk"><button id="wb" aria-label="Previous week">‹</button><div><h2 id="wn"></h2><small id="wd"></small></div><button id="wf" aria-label="Next week">›</button></div>
 <div id="bars"></div><div class="tot" id="tot"></div><div id="logs"></div></div></div>
 
-<button id="ver" aria-label="App version. Tap five times to refresh the app."></button>
+<button id="ver" title="Tap five times to refresh the app"></button>
 <nav aria-label="Main"><button id="n0"><svg viewBox="0 0 24 24"><path d="M8 5h8a7 7 0 0 1 0 14H8A7 7 0 0 1 8 5zM8 10h8a2 2 0 0 1 0 4H8a2 2 0 0 1 0-4z"/></svg>Paces</button><button id="n1"><svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M12 14V9M9 2h6M12 2v4"/></svg>Timer</button><button id="n2"><svg viewBox="0 0 24 24"><path d="M5 20v-6M12 20V5M19 20v-9"/></svg>History</button></nav>
 
 <style>
@@ -272,12 +292,84 @@ dialog{border:0;padding:0;margin:0;width:100%;height:100%;max-width:none;max-hei
 .d{display:grid;grid-template-columns:1fr 78px 78px;gap:8px;align-items:end}.d>span{align-self:center;font-weight:600}.d label{font-weight:500;text-align:center;display:block}.d input{text-align:center;font:700 26px "Barlow Condensed",sans-serif}
 #cols{display:flex;gap:10px;flex-wrap:wrap}#cols label{width:44px;height:44px;border-radius:50%;background:var(--c);position:relative}#cols input{opacity:0;position:absolute;inset:0;height:100%}#cols label:has(:checked){outline:3px solid var(--ink);outline-offset:3px}
 </style>
+<style>
+:root{--top:env(safe-area-inset-top,0px);--bottom:env(safe-area-inset-bottom,0px);--side:max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}
+body{padding-bottom:calc(90px + var(--bottom));overflow-wrap:anywhere}
+header,.top{padding-top:calc(22px + var(--top))}
+.wrap{padding-inline:calc(16px + var(--side))}
+nav{padding-inline:calc(8px + var(--side))}
+dialog{height:100dvh;padding:var(--top) var(--side) var(--bottom);overscroll-behavior:contain}
+.bib{color-scheme:light}
+#storage{position:sticky;top:var(--top);z-index:4;background:var(--sun);color:#24100c;margin:0;padding:8px 16px}
+#cols label:has(:focus-visible){box-shadow:0 0 0 7px var(--sun)}
+[aria-invalid=true]{border:2px solid #cf4334}
+button{touch-action:manipulation}
+#run.high{--p:#267610}
+#run[open]{grid-template-rows:minmax(min-content,1fr) auto}
+#run .a{gap:6px;padding:10px 14px}
+#run .z{padding:12px 10px 32px;grid-template-columns:62px 1fr 62px;height:auto}
+#tip{bottom:5px;line-height:1.1}
+#clock{font-size:min(36vw,240px,27dvh)}
+#clock.h{font-size:min(24vw,170px,27dvh)}
+#clock.long{font-size:min(21vw,150px,27dvh)}
+#go{--size:min(100%,230px,29dvh);width:var(--size);height:auto;aspect-ratio:1;font-size:clamp(21px,4.6dvh,34px)}
+#upcoming{text-align:center;font-weight:600}
+#rn,#ph,#upcoming{line-height:1.12}
+#bars{gap:3px}
+#bars div{font-size:clamp(11px,3vw,14px)}
+#bars span{min-height:0}
+.tot .num{font-size:clamp(22px,6.8vw,34px)}
+.rt .play{grid-template-columns:1fr auto}
+.rt .play .num,.lg .num{white-space:nowrap}
+@media(max-width:400px){
+ #vdot{font-size:18vw}
+ .score{gap:10px}
+ #rp{gap:5px}
+ #rp dd{font-size:21px}
+ .rt .play{padding:8px;gap:4px}
+ .rt .ed{width:52px}
+ .lg{grid-template-columns:1fr auto 66px;gap:6px}
+ .tr .num{font-size:23px}
+ td,th{padding-inline:2px;font-size:14px}
+ td.b{font-size:21px}
+ #p1 th{font-size:12px}
+}
+@media(max-height:700px){
+ #ph{font-size:26px}
+ #run .a{gap:3px;padding:5px 10px}
+ .ee .num{font-size:28px}
+ #clock{font-size:min(32vw,21dvh)}
+ #go{width:min(100%,26dvh)}
+}
+@media(orientation:landscape) and (max-height:600px){
+ #run[open]{grid-template-columns:56% 44%;grid-template-rows:minmax(min-content,1fr)}
+ #run .z{height:100%;grid-template-columns:1fr 1fr;grid-template-rows:1fr auto;gap:4px}
+ #go{grid-column:1/-1;grid-row:1;width:min(100%,52dvh);font-size:clamp(20px,8dvh,34px)}
+ #clock{font-size:min(16vw,28dvh)}
+ #clock.h,#clock.long{font-size:min(10vw,24dvh)}
+ #run .rd{height:48px;width:76px;border-radius:24px}
+ #run .bar{grid-template-columns:44px 1fr 44px}
+ #run .bar button{padding:0}
+ #run .a{line-height:1.1}
+ #ph{font-size:23px}
+ .bar small,#upcoming{font-size:15px}
+}
+body{font-size:1rem}
+p.n,.sw{font-size:1rem}
+label,legend,.sw small,nav button,.lg small{font-size:.875rem}
+button,input,select{font-size:1.125rem}
+#run .rd{font-size:14px}
+#run .ee{gap:6px}
+#run .ee .num{font-size:min(7.6vw,36px)}
+@media(orientation:landscape) and (max-height:600px){#run .ee .num{font-size:min(4vw,28px)}}
+@media(max-width:360px){.tr{grid-template-columns:1fr}.tr .num,.tr p.r{text-align:left}}
+</style>
 <dialog id="run" aria-label="Workout timer">
 <div class="a"><div class="bar"><button id="x" aria-label="Close timer"><svg viewBox="0 0 24 24"><path d="M4 4l16 16M20 4L4 20"/></svg></button><strong id="rn"></strong><button id="pen" aria-label="Edit routine"><svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg></button></div>
-<div class="num" id="clock"></div>
+<div class="num" role="timer" id="clock"></div>
 <div class="bar"><button id="prev" aria-label="Previous interval"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div aria-live="polite"><h2 id="ph"></h2><small id="set"></small></div><button id="next" aria-label="Next interval"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button></div>
-<div class="ee"><div><b class="num" id="el"></b>Elapsed</div><div><b class="num" id="rem"></b>Remaining</div></div></div>
-<div class="low2"><div class="z"><button class="rd" id="lock">Lock</button><button id="go"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" stroke-opacity=".3"/><circle id="ring" cx="50" cy="50" r="48" pathLength="1" stroke-dasharray="0 2"/></svg><span id="gt">START</span></button><button class="rd" id="again">Reset</button><p id="tip"></p></div></div>
+<div id="upcoming"></div><div class="ee"><div><b class="num" id="el"></b>Elapsed</div><div><b class="num" id="rem"></b>Remaining</div></div></div>
+<div class="low2"><div class="z"><button class="rd" id="lock">Lock</button><button id="go" autofocus><svg aria-hidden="true" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" stroke-opacity=".3"/><circle id="ring" cx="50" cy="50" r="48" pathLength="1" stroke-dasharray="0 2"/></svg><span id="gt">START</span></button><button class="rd" id="again">Reset</button><p role="status" id="tip"></p></div></div>
 </dialog>
 
 <dialog id="edit" aria-labelledby="eh"><form id="ef"><h2 id="eh">Edit routine</h2>
@@ -293,7 +385,7 @@ dialog{border:0;padding:0;margin:0;width:100%;height:100%;max-width:none;max-hei
 {
 const $=i=>document.getElementById(i),P=window.PACE,f=P.f;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const get=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const get=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){storageWarning();return null}},keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){storageWarning();return false}};
 const mm=s=>{const x=f(Math.max(0,s));return x.length<5?'0'+x:x};
 const COL=['#ef8f35','#3f86e8','#a93ae0','#2f9a3a','#d8324e','#14918c'];
 const base=(id,name,col,warm,high,low,sets,cool)=>({id,kind:'routine',at:0,name,col,warm,high,low,sets,cool,hn:'High intensity',ln:'Low intensity',skip:false});
@@ -303,7 +395,7 @@ const START=[base('bike','Bike',0,120,60,60,5,60)];
 let docs=get('trainer-docs')||{},col=null,ready=false;const sent={};
 const push=d=>{if(!col||!ready||sent[d.id]===d.at)return;sent[d.id]=d.at;col.doc(d.id).set(d).catch(()=>{delete sent[d.id];where(false)})};
 const put=d=>{d.at=Date.now();docs[d.id]=d;keep('trainer-docs',docs);push(d);draw()};
-const where=ok=>$('where').textContent=ok?'Tap one to open it. Your routines and history follow you to any device you’re signed in on.':'Tap one to open it. Saved on this device.';
+const where=ok=>$('where').textContent=!$('storage').hidden?'Changes may only last until you close the app.':ok?'Tap one to open it. Your routines and history follow you to any device you’re signed in on.':'Tap one to open it. Saved on this device.';
 async function sync(){
  try{const c=window.claude;if(!c?.use)return;const [db,user]=await Promise.all([c.use('db'),c.use('user')]);if(!db||!user)return;
   const id=await user.id();if(!id)return;col=db.collection('data/users/'+id);
@@ -312,13 +404,18 @@ async function sync(){
    ready=true;keep('trainer-docs',docs);for(const i in docs)if(!srv[i]||srv[i].at<docs[i].at)push(docs[i]);where(true);draw()},()=>where(false));
  }catch(e){where(false)}
 }
-const live=k=>Object.values(docs).filter(d=>d.kind===k&&!d.gone);
+const valid=r=>Number.isInteger(r.sets)&&r.sets>0&&r.sets<=99&&['warm','high','low','cool'].every(k=>Number.isSafeInteger(r[k])&&r[k]>=0)&&total(r)>0;
+const live=k=>Object.values(docs).filter(d=>d?.kind===k&&!d.gone&&(k!=='routine'||valid(d)));
 const routines=()=>[...START.filter(s=>!docs[s.id]),...live('routine')].sort((a,b)=>{const i=x=>{const n=START.findIndex(s=>s.id===x.id);return n<0?99:n};return i(a)-i(b)||String(a.id).localeCompare(b.id)});
 const phases=r=>{const p=[];if(r.warm)p.push({n:'Warm-up',s:r.warm,k:'warm'});for(let i=1;i<=r.sets;i++){if(r.high)p.push({n:r.hn,s:r.high,k:'high',i});if(r.low&&!(r.skip&&i===r.sets))p.push({n:r.ln,s:r.low,k:'low',i})}if(r.cool)p.push({n:'Cool-down',s:r.cool,k:'cool'});let e=0;for(const x of p){x.a=e;e+=x.s;x.e=e}return p};
 const total=r=>phases(r).reduce((a,p)=>a+p.s,0);
 function sessions(){
  if(!P.V)return[];const p=P.paces(P.V),r15=x=>Math.max(30,Math.round(x/15)*15);
- return [['8 × 400m quick',400,8,p.r,2,'repetition'],['5 × 800m hard',800,5,p.i,.75,'interval'],['5 × 1000m hard',1000,5,p.i,.75,'interval'],['4 × 1 mile threshold',1609.344,4,p.t,0,'threshold']].map(([name,d,sets,pc,k,g],i)=>{const s=Math.round(pc*d),lab=d>1500?'1 mile':d+'m';return {...base('run'+i,name,3,600,s,k?r15(s*k):60,sets,600),hn:lab+' at '+f(pc*1000)+'/km',ln:'Jog or walk',skip:true,tmp:true,g}});
+ return [['8 × 400m quick',400,8,p.r,2,'repetition'],['5 × 800m hard',800,5,p.i,.75,'interval'],['5 × 1000m hard',1000,5,p.i,.75,'interval'],['4 × 1 mile threshold',1609.344,4,p.t,0,'threshold']].map(([name,d,sets,pc,k,g],i)=>{if(g==='interval'&&pc*d>300){
+   d=Math.max(100,Math.floor(300/pc/100)*100);
+   name=sets+' × '+d+'m hard';
+  }
+  const s=Math.round(pc*d),lab=d>1500?'1 mile':d+'m';return {...base('run'+i,name,3,600,s,k?r15(s*k):60,sets,600),hn:lab+' at '+f(pc*1000)+'/km',ln:'Jog or walk',skip:true,tmp:true,g}}).filter((r,i,a)=>a.findIndex(x=>x.name===r.name)===i);
 }
 let list=[];
 function draw(){
@@ -334,69 +431,247 @@ let wk=0;
 function history(){
  const now=new Date(),m=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(now.getDay()+6)%7+wk*7),day=i=>new Date(m.getFullYear(),m.getMonth(),m.getDate()+i);
  const th=day(3),j4=new Date(th.getFullYear(),0,4),w1=new Date(th.getFullYear(),0,4-(j4.getDay()+6)%7),no=1+Math.round((m-w1)/6048e5);
- const o={day:'numeric',month:'short'};$('wn').textContent='Week '+no;$('wd').textContent=day(0).toLocaleDateString('en-GB',o)+' – '+day(6).toLocaleDateString('en-GB',o);$('wf').disabled=wk>=0;
+ const o={day:'numeric',month:'short'};$('wn').textContent='Week '+no+' · '+th.getFullYear();$('wd').textContent=day(0).toLocaleDateString('en-GB',o)+' – '+day(6).toLocaleDateString('en-GB',o);$('wf').disabled=wk>=0;
  const L=live('log').filter(l=>l.t>=+day(0)&&l.t<+day(7)).sort((a,b)=>b.t-a.t),sum=[0,1,2,3,4,5,6].map(i=>L.filter(l=>l.t>=+day(i)&&l.t<+day(i+1)).reduce((a,l)=>a+l.secs,0)),mx=Math.max(...sum,1);
- $('bars').innerHTML=sum.map((s,i)=>`<div class="${+day(i)===+new Date(now.getFullYear(),now.getMonth(),now.getDate())?'now':''}">${s?Math.max(1,Math.round(s/60))+'m':'<b></b>'}<span style="height:${s/mx*100}%"></span>${'MTWTFSS'[i]}</div>`).join('');
+ $('bars').innerHTML=sum.map((s,i)=>`<div role="img" aria-label="${day(i).toLocaleDateString('en-GB',{weekday:'long'})}, ${f(s)} trained" class="${+day(i)===+new Date(now.getFullYear(),now.getMonth(),now.getDate())?'now':''}">${s?Math.max(1,Math.round(s/60))+'m':'<b></b>'}<span style="height:${s/mx*100}%"></span>${'MTWTFSS'[i]}</div>`).join('');
  const S=k=>L.reduce((a,l)=>a+(+l[k]||0),0);
  $('tot').innerHTML=[[f(S('secs')),'Time trained'],[L.length,'Sessions'],[f(S('hard')),'Hard effort']].map(([a,b])=>`<div><div class="num">${a}</div><small>${b}</small></div>`).join('');
- $('logs').innerHTML=L.map(l=>`<div class="lg"><div>${esc(l.name)}<small>${new Date(l.t).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'})}${l.full?'':', cut short'}</small></div><div class="num">${f(l.secs)}</div><button data-l="${esc(l.id)}">Remove</button></div>`).join('')||'<p class="n">Nothing logged this week. Any session over a minute lands here by itself.</p>';
+ $('logs').innerHTML=L.map(l=>`<div class="lg"><div>${esc(l.name)}<small>${new Date(l.t).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'})}${l.full?'':', cut short'}</small></div><div class="num">${f(l.secs)}</div><button aria-label="Remove ${esc(l.name)} session" data-l="${esc(l.id)}">Remove</button></div>`).join('')||'<p class="n">Nothing logged this week. Any session of at least a minute lands here by itself.</p>';
 }
 $('wb').onclick=()=>{wk--;history()};$('wf').onclick=()=>{wk=Math.min(0,wk+1);history()};
-$('logs').onclick=e=>{const b=e.target.closest('[data-l]');if(!b)return;if(b.textContent==='Remove'){b.textContent='Sure?';return}put({...docs[b.dataset.l],gone:true})};
+$('logs').onclick=e=>{const b=e.target.closest('[data-l]');if(!b)return;if(b.textContent==='Remove'){b.textContent='Sure?';b.setAttribute('aria-label','Confirm removal');return}put({...docs[b.dataset.l],gone:true})};
 
 /* Sound */
 const set=Object.assign({beep:true,voice:false,loud:false},get('trainer-sound'));let ac;
-for(const k of ['beep','voice','loud']){$('s-'+k).checked=set[k];$('s-'+k).onchange=e=>{set[k]=e.target.checked;keep('trainer-sound',set);sess()}}
-function sess(){try{if(navigator.audioSession)navigator.audioSession.type=set.loud?'playback':'ambient'}catch(e){}}
-function wake(){sess();try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch(e){}}
-function beep(hz,len,at=0){if(!set.beep||!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type='triangle';o.frequency.value=hz;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.8,t+.01);g.gain.setValueAtTime(.8,t+len-.04);g.gain.linearRampToValueAtTime(0,t+len);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len)}
-function say(x){if(!set.voice||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(x);u.lang='en-GB';const v=speechSynthesis.getVoices().find(v=>/en[-_]GB/i.test(v.lang));if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u)}
-$('test').onclick=()=>{wake();beep(880,.12);beep(880,.12,.4);beep(1320,.5,.8);say('High intensity')};
+for(const k of ['beep','voice','loud']){$('s-'+k).checked=set[k];$('s-'+k).onchange=e=>{set[k]=e.target.checked;keep('trainer-sound',set);quiet();releaseAudio();soundNote()}}
+const synth=window.speechSynthesis;
+function british(){
+ try{return synth?.getVoices().filter(v=>/^en[-_]GB(?:$|[-_])/i.test(v.lang)).sort((a,b)=>Number(b.localService)-Number(a.localService))[0]}catch{return null}
+}
+function soundNote(){
+ $('soundNote').textContent=[
+  set.voice&&!british()?'No British English voice available. Spoken cues will stay off until one is available.':'',
+  set.loud&&!navigator.audioSession?'Silent mode control is unavailable in this browser.':'',
+  set.beep&&ac&&ac.state!=='running'?'Tap Test sound to restart audio.':''
+ ].filter(Boolean).join(' ');
+}
+synth?.addEventListener?.('voiceschanged',soundNote);
+soundNote();
+function sess(){
+ try{if(navigator.audioSession)navigator.audioSession.type=set.loud&&set.beep?'playback':'ambient'}catch{}
+ soundNote();
+}
+let tones=new Set();
+function quiet(){
+ for(const o of tones)try{o.stop()}catch{}
+ tones.clear();
+ try{if(set.voice)synth?.cancel()}catch{}
+}
+function wake(){
+ if(!set.beep)return;
+ sess();
+ try{
+  if(!ac||ac.state==='closed'){
+   ac=new (window.AudioContext||window.webkitAudioContext)();
+   ac.onstatechange=()=>{
+    soundNote();
+    if(on&&!document.hidden)showTip();
+   };
+   sess();
+  }
+  if(ac.state!=='running')ac.resume().catch(soundNote);
+ }catch{$('soundNote').textContent='Beeps are unavailable in this browser.'}
+}
+function beep(hz,len,at=0){
+ if(!set.beep||!ac||document.hidden||ac.state==='interrupted')return;
+ try{
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;
+  o.type='triangle';o.frequency.value=hz;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.8,t+.01);
+  g.gain.setValueAtTime(.8,t+len-.04);g.gain.linearRampToValueAtTime(0,t+len);
+  o.connect(g).connect(ac.destination);tones.add(o);o.onended=()=>tones.delete(o);
+  o.start(t);o.stop(t+len);
+ }catch{soundNote()}
+}
+function say(x){
+ if(!set.voice||document.hidden)return;
+ const voice=british();
+ if(!voice){soundNote();return}
+ try{
+  const u=new SpeechSynthesisUtterance(x);
+  u.lang='en-GB';u.voice=voice;synth.cancel();synth.speak(u);
+ }catch{soundNote()}
+}
+$('test').onclick=()=>{
+ quiet();wake();beep(880,.12);beep(880,.12,.4);beep(1320,.5,.8);say('High intensity');
+ setTimeout(()=>{if(!on)releaseAudio()},1800);
+};
+function releaseAudio(){try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch{}}
 
 /* Timer */
 let R,ps,T,el=0,on=false,last=0,ix=0,sec=0,done=0,hard=0,over=false,locked=false,wl=null,tick;
+let started=0,skipped=false,restored=false,requesting=false,noLock=false,hold,fresh=false,guard=0;
 const at=()=>{let i=ps.findIndex(p=>el<p.e-1e-6);return i<0?ps.length-1:i};
-const spoken=p=>p.n.replace(/(\d+):(\d\d)\/km/,'$1 $2 per kilometre');
-function open(r,s){R=r;ps=phases(r);T=ps.reduce((a,p)=>a+p.s,0);if(!T)return;el=s?s.el:0;done=s?s.done:0;hard=s?s.hard:0;on=over=false;lk(false);ix=at();sec=0;$('rn').textContent=r.name;$('tip').textContent=s?'Picked up where you left off.':'';if(!$('run').open)$('run').showModal();paint()}
+const spoken=p=>p.n.replace(/(\d+):(\d\d)\/km/,'$1 minutes $2 seconds per kilometre');
+function open(r,s){
+ if($('run').open||!valid(r))return;
+ R=r;ps=phases(r);T=ps.at(-1).e;el=s?.el||0;done=s?.done||0;hard=s?.hard||0;
+ started=s?.started||(done?s.t-done*1000:0);skipped=!!s?.skipped;restored=!!s;
+ on=over=false;guard=0;lk(false);ix=at();sec=0;
+ $('rn').textContent=r.name;paint();$('run').showModal();$('run').scrollTop=0;
+}
+function showTip(){
+ const msg=locked?'Hold to unlock.':!$('storage').hidden?'Storage full or unavailable. Progress may be lost.':
+ restored?'Restored and paused.':on&&set.beep&&ac?.state!=='running'?'Tap the timer to restart sound.':
+ on&&noLock?'Keep the screen on for cues.':'';
+ if($('tip').textContent!==msg)$('tip').textContent=msg;
+}
+function persist(){
+ keep('trainer-now',over||!(el||done||on)?null:{r:R,el,done,hard,t:Date.now(),started,skipped});
+}
 function paint(){
  const p=ps[ix],left=over?0:Math.ceil(p.e-el-1e-6);
- $('run').className=over?'done':p.k;$('clock').textContent=mm(left);$('clock').className='num'+(left>=3600?' h':'');
- $('ph').textContent=over?'Done. Nice work.':p.n;$('set').textContent=over?f(done)+' trained':p.i?`Set ${p.i} of ${R.sets}`:'';
- const e=over?T:Math.floor(el+1e-6);$('el').textContent=mm(e);$('rem').textContent=mm(T-e);$('ring').setAttribute('stroke-dasharray',(over?1:el/T)+' 2');
- $('gt').textContent=over?'AGAIN':on?'PAUSE':el?'RESUME':'START';
- for(const b of ['x','pen','prev','next','go','again'])$(b).disabled=locked;$('pen').style.visibility=on||el?'hidden':'';
- keep('trainer-now',over||!el?null:{r:R,el,done,hard,t:Date.now()});
+ $('run').className=over?'done':p.k;$('clock').textContent=mm(left);
+ $('clock').className='num'+(left>=36000?' long':left>=3600?' h':'');
+ const phase=over?'Done. Nice work.':p.n;
+ const label=over?f(done)+' trained':p.i?'Set '+p.i+' of '+R.sets:'';
+ if($('ph').textContent!==phase)$('ph').textContent=phase;
+ if($('set').textContent!==label)$('set').textContent=label;
+ const next=ps[ix+1];
+ $('upcoming').textContent=over?'':next?'Next: '+next.n+' · '+mm(next.s):'Finish after this interval';
+ const e=over?T:Math.floor(el+1e-6);
+ $('el').textContent=mm(Math.floor(done+1e-6));$('rem').textContent=mm(T-e);
+ $('ring').setAttribute('stroke-dasharray',(over?1:el/T)+' 2');
+ $('gt').textContent=over?'AGAIN':on?'PAUSE':el||done?'RESUME':'START';
+ for(const b of ['x','pen','prev','next','go','again'])$(b).disabled=locked;
+ $('next').disabled=locked||over||!next;$('prev').disabled=locked||over||(!ix&&!el);
+ $('pen').style.visibility=on||el||done||over?'hidden':'';
+ persist();showTip();
 }
 function step(){
- const n=Date.now(),dt=(n-last)/1000;last=n;const o=el;el+=dt;done+=Math.min(dt,T-o);
+ if(!on)return;
+ const now=Date.now(),dt=Math.max(0,now-last)/1000;
+ last=now;
+ const o=el;el=Math.min(T,el+dt);done+=el-o;
  for(const p of ps)if(p.k==='high')hard+=Math.max(0,Math.min(el,p.e)-Math.max(o,p.a));
- if(el>=T){el=T;finish();return}
- const i=at();if(i!==ix){ix=i;sec=0;beep(1320,.6);say(spoken(ps[i]))}
- const s=Math.ceil(ps[ix].e-el);if(s!==sec){sec=s;if(s<=3&&s>0&&ps[ix].s>5)beep(880,.12);paint()}
+ if(el>=T-1e-6){el=T;finish();return}
+ const i=at();
+ if(i!==ix){ix=i;sec=0;beep(1320,.6);say(spoken(ps[i]))}
+ const s=Math.ceil(ps[ix].e-el-1e-6);
+ if(s!==sec){
+  sec=s;if(s<=3&&s>0&&ps[ix].s>5)beep(880,.12);
+  paint();
+ }
 }
-async function awake(){try{wl=await navigator.wakeLock.request('screen');if(!on){wl.release();wl=null}}catch(e){if(on)$('tip').textContent='Keep this screen on: beeps stop if the phone locks. Auto-Lock is in Settings, Display.'}}
-function run(b){on=b;clearInterval(tick);if(b){wake();last=Date.now();tick=setInterval(step,100);awake()}else{wl?.release?.();wl=null;$('tip').textContent=''}paint()}
-function log(full){if(done>=60)put({id:'log-'+Date.now().toString(36),kind:'log',name:R.name,t:Date.now(),secs:Math.round(done),hard:Math.round(hard),full});done=hard=0}
-function finish(){on=false;over=true;clearInterval(tick);wl?.release?.();wl=null;[0,.35,.7].forEach(t=>beep(1320,.25,t));beep(1760,.8,1.05);say('Done. Nice work.');$('tip').textContent='';lk(false);paint();log(true)}
-function reset(){run(false);log(false);el=0;ix=0;sec=0;over=false;paint()}
-function jump(i){if(over)return;if(i>=ps.length)return;el=ps[Math.max(0,i)].a;ix=at();sec=0;last=Date.now();if(on)say(spoken(ps[ix]));paint()}
-$('go').onclick=()=>{if(over){el=0;ix=0;over=false;run(true)}else{const f0=!el&&!on;run(!on);if(f0){beep(1320,.4);say(spoken(ps[0]))}}};
-$('next').onclick=()=>jump(ix+1);$('prev').onclick=()=>jump(el-ps[ix].a>2?ix:ix-1);$('again').onclick=reset;
-function shut(){if(locked)return;run(false);if(!over)log(false);el=0;over=false;keep('trainer-now',null);$('run').close()}
+function release(){
+ const old=wl;wl=null;old?.release().catch(()=>{});
+}
+async function awake(){
+ if(!on||document.hidden||requesting||wl&&!wl.released)return;
+ requesting=true;
+ try{
+  const token=await navigator.wakeLock.request('screen');
+  if(!on||document.hidden){token.release().catch(()=>{});return}
+  wl=token;noLock=false;
+  token.addEventListener('release',()=>{
+   if(wl!==token)return;
+   wl=null;noLock=true;showTip();
+   if(on&&!document.hidden)setTimeout(awake,1500);
+  },{once:true});
+ }catch{noLock=true}finally{requesting=false;showTip()}
+}
+function stop(){
+ on=false;clearInterval(tick);release();quiet();releaseAudio();
+}
+function run(b){
+ restored=false;
+ if(b){
+  quiet();on=true;wake();last=Date.now();if(!started)started=last;
+  clearInterval(tick);tick=setInterval(step,100);awake();
+ }else stop();
+ paint();
+}
+function log(full){
+ if(done<60-1e-6)return;
+ const id='log-'+started.toString(36);
+ put({id,kind:'log',name:R.name,t:started,secs:Math.round(done),hard:Math.round(hard),full:full&&!skipped});
+}
+function finish(){
+ on=false;over=true;clearInterval(tick);release();quiet();
+ [0,.35,.7].forEach(t=>beep(1320,.25,t));beep(1760,.8,1.05);say('Done. Nice work.');
+ setTimeout(()=>{if(!on)releaseAudio()},2000);
+ lk(false);log(true);paint();
+}
+function reset(){
+ stop();if(!over)log(false);
+ started=done=hard=el=ix=sec=0;over=restored=skipped=false;paint();
+}
+function jump(i){
+ if(over||i>=ps.length)return;
+ const target=ps[Math.max(0,i)].a;
+ if(target>el)skipped=true;
+ el=target;ix=at();sec=0;last=Date.now();quiet();
+ if(on)say(spoken(ps[ix]));paint();
+}
+function action(fn){
+ return ()=>{
+  if(locked||!$('run').open||(guard?.fn===fn&&performance.now()<guard.until))return;
+  guard={fn,until:Infinity};
+  try{
+  if(on){step();if(over)return}
+  fn();
+  }finally{guard.until=performance.now()+250}
+ };
+}
+$('go').onclick=action(()=>{
+ if(over)reset();
+ const first=!on&&!done;run(!on);
+ if(first){beep(1320,.4);say(spoken(ps[ix]))}
+});
+$('next').onclick=action(()=>jump(ix+1));$('prev').onclick=action(()=>jump(el-ps[ix].a>2?ix:ix-1));$('again').onclick=action(reset);
+function shut(){
+ if(locked||!$('run').open)return;
+ if(on)step();
+ reset();$('run').close();
+}
 $('x').onclick=shut;$('run').addEventListener('cancel',e=>{e.preventDefault();shut()});
 $('pen').onclick=()=>{const r=R;shut();edit(r)};
-let hold;function lk(b){locked=b;$('lock').textContent=b?'Hold':'Lock';$('lock').setAttribute('aria-label',b?'Hold to unlock':'Lock controls');if(b)$('tip').textContent='Locked. Press and hold to unlock.';else if(/^Lock/.test($('tip').textContent))$('tip').textContent='';}
-let fresh=false;
+function lk(b){
+ clearTimeout(hold);locked=b;$('lock').textContent=b?'Hold':'Lock';
+ $('lock').setAttribute('aria-label',b?'Hold to unlock':'Lock controls');showTip();
+}
 $('lock').addEventListener('contextmenu',e=>e.preventDefault());$('lock').style.cssText='touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none';
 $('lock').addEventListener('pointerdown',()=>{fresh=false;if(locked)hold=setTimeout(()=>{fresh=true;lk(false);paint()},700)});
 for(const x of ['pointerup','pointerleave','pointercancel'])$('lock').addEventListener(x,()=>clearTimeout(hold));
 $('lock').onclick=e=>{if(fresh){fresh=false;return}if(!locked)lk(true);else if(!e.detail)lk(false);paint()};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&on){wake();step();if(on)awake()}});
+function recover(){
+ if(document.hidden||!on)return;
+ quiet();wake();step();awake();showTip();
+}
+$('run').addEventListener('pointerdown',()=>{
+ if(on&&ac?.state!=='running'){quiet();wake()};
+ if(on&&noLock)awake();
+});
+function checkpoint(){if(on){step();persist();quiet();release()}}
+document.addEventListener('visibilitychange',()=>document.hidden?checkpoint():recover());
+window.addEventListener('pagehide',checkpoint);
+window.addEventListener('pageshow',recover);
+window.addEventListener('focus',()=>{if(on&&(noLock||ac?.state!=='running'))recover()});
+navigator.audioSession?.addEventListener?.('statechange',()=>{
+ if(navigator.audioSession.state==='active'&&ac?.state==='interrupted')recover();
+});
+let today=new Date().toDateString();
+function checkDay(){
+ const d=new Date().toDateString();
+ if(today!==d){today=d;history()}
+}
+setInterval(checkDay,15000);
+document.addEventListener('visibilitychange',checkDay);
 
 /* Editor */
 let E;const DU=[['warm','Warm-up'],['high','Hard'],['low','Easy'],['cool','Cool-down']],num=i=>Math.max(0,parseInt($(i).value,10)||0);
 $('durs').innerHTML=DU.map(([k,l])=>`<div class="d" style="margin-bottom:8px"><span>${l}</span><label>mins<input id="e-${k}-m" inputmode="numeric" maxlength="3" aria-label="${l} minutes"></label><label>secs<input id="e-${k}-s" inputmode="numeric" maxlength="2" aria-label="${l} seconds"></label></div>`).join('');
-$('cols').innerHTML=COL.map((c,i)=>`<label style="--c:${c}"><input type="radio" name="col" id="e-c${i}" value="${i}" aria-label="Colour ${i+1}"></label>`).join('');
+$('cols').innerHTML=COL.map((c,i)=>`<label style="--c:${c}"><input type="radio" name="col" id="e-c${i}" value="${i}" aria-label="${['Orange','Blue','Purple','Green','Red','Teal'][i]}"></label>`).join('');
 function edit(r){
  E=r&&!r.tmp?r:{...(r||base('','',Math.floor(Math.random()*COL.length),60,60,45,5,60)),id:'r-'+Date.now().toString(36),fresh:true};
  $('eh').textContent=E.fresh?'New routine':'Edit routine';$('e-name').value=E.name;$('e-c'+(COL[E.col]?E.col:0)).checked=true;
@@ -404,22 +679,49 @@ function edit(r){
  $('e-sets').value=E.sets;$('e-hn').value=E.hn;$('e-ln').value=E.ln;$('e-skip').checked=E.skip;$('e-del').hidden=!!E.fresh;$('e-del').textContent='Delete';tot();$('edit').showModal();$('edit').scrollTop=0;
 }
 function read(){const o={id:E.id,kind:'routine',name:$('e-name').value.trim()||'My routine',col:+document.querySelector('[name=col]:checked').value,sets:Math.min(99,Math.max(1,num('e-sets'))),hn:$('e-hn').value.trim()||'High intensity',ln:$('e-ln').value.trim()||'Low intensity',skip:$('e-skip').checked};for(const [k] of DU)o[k]=num('e-'+k+'-m')*60+num('e-'+k+'-s');return o}
-const tot=()=>{const t=total(read());$('etot').textContent=t?'Total '+mm(t):'Give it at least one interval.';$('e-save').disabled=!t};
+function tot(){
+ let msg='';
+ for(const input of $('ef').querySelectorAll('[inputmode=numeric]')){
+  const v=input.value.trim(),sets=input.id==='e-sets',seconds=input.id.endsWith('-s');
+  const invalid=sets?!/^\d+$/.test(v)||+v<1||+v>99:!/^\d*$/.test(v)||+v>(seconds?59:999);
+  input.setAttribute('aria-invalid',invalid);
+  if(invalid&&!msg)msg=sets?'Enter 1 to 99 sets.':seconds?'Use 0 to 59 seconds.':'Use whole minutes from 0 to 999.';
+ }
+ const t=msg?0:total(read());
+ $('etot').textContent=msg||(t?'Total '+mm(t):'Give it at least one interval.');
+ $('e-save').disabled=!t;
+ return !!t;
+}
 $('ef').addEventListener('input',tot);$('ef').addEventListener('focusin',e=>{if(e.target.inputMode==='numeric')e.target.select()});
-$('ef').onsubmit=e=>{e.preventDefault();put(read());$('edit').close()};$('e-no').onclick=()=>$('edit').close();
-$('e-del').onclick=e=>{if(e.target.textContent==='Delete'){e.target.textContent='Really delete?';return}put({...read(),gone:true});$('edit').close()};
+$('ef').onsubmit=e=>{e.preventDefault();if(!tot())return;put(read());$('edit').close()};$('e-no').onclick=()=>$('edit').close();
+$('e-del').onclick=e=>{if(e.target.textContent==='Delete'){e.target.textContent='Really delete?';return}put({...E,gone:true});$('edit').close()};
 $('new').onclick=()=>edit();
 
 /* Version: five quick taps fetch the newest app without touching saved data */
-const VERSION='v1.0.0';let taps=0,tapT;$('ver').textContent=VERSION;
+const VERSION='v1.1.0';let taps=0,tapT;$('ver').textContent=VERSION;$('ver').setAttribute('aria-label','Version '+VERSION+'. Tap five times to refresh the app.');
 $('ver').onclick=async()=>{clearTimeout(tapT);tapT=setTimeout(()=>{taps=0;$('ver').textContent=VERSION},1500);if(++taps<5){if(taps>1)$('ver').textContent=`${5-taps} more to refresh`;return}
- clearTimeout(tapT);$('ver').textContent='Refreshing…';try{const g=await navigator.serviceWorker?.getRegistrations?.()||[];await Promise.all(g.map(x=>x.unregister()));if(window.caches)for(const k of await caches.keys())await caches.delete(k)}catch(e){}location.reload()};
+ clearTimeout(tapT);taps=0;
+ if(!$('storage').hidden){$('ver').textContent='Cannot safely reload whilst storage is unavailable';return}
+ $('ver').disabled=true;$('ver').textContent='Refreshing…';
+ try{
+  const url=new URL(location.href);
+  url.searchParams.set('refresh',Date.now());
+  const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(8000)});
+  if(!response.ok||response.headers.has('X-Pace-Offline')||!(await response.text()).includes('const VERSION='))throw Error();
+  await Promise.race([navigator.serviceWorker?.getRegistration().then(r=>r?.update()).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1500))]);
+  location.replace(url);
+ }catch{
+  $('ver').textContent='Could not refresh. Check your connection.';
+  $('ver').disabled=false;tapT=setTimeout(()=>$('ver').textContent=VERSION,3000);
+ }
+};
+try{const url=new URL(location.href);if(url.searchParams.has('refresh')){url.searchParams.delete('refresh');window.history.replaceState(null,'',url)}}catch{}
 
 function view(k){for(let i=0;i<3;i++){$('v'+i).hidden=i!==k;i===k?$('n'+i).setAttribute('aria-current','page'):$('n'+i).removeAttribute('aria-current')}keep('trainer-view',k);if(k)draw();scrollTo(0,0)}
 for(let i=0;i<3;i++)$('n'+i).onclick=()=>view(i);
 const vw=get('trainer-view');view([0,1,2].includes(vw)?vw:0);where(false);draw();sync();
-const s=get('trainer-now');if(s&&s.r&&Date.now()-s.t<216e5)open(s.r,s);
-if(location.hostname.endsWith('.github.io')&&navigator.serviceWorker)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const s=get('trainer-now');if(s?.r&&valid(s.r)&&Number.isFinite(s.el)&&s.el>=0&&s.el<total(s.r)&&s.done>=0&&s.hard>=0)open(s.r,s);
+if((location.hostname.endsWith('.github.io')||location.hostname==='localhost')&&navigator.serviceWorker)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
 </body>
